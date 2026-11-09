@@ -1,147 +1,153 @@
-import numpy as np
-import pandas as pd
+import os
+
+import plotly.express as px
 import requests
 import spotipy
 import streamlit as st
-from PIL import Image
 from spotipy.oauth2 import SpotifyClientCredentials
+
+from song_catalog import FEATURES, load_catalog
+
 
 st.set_page_config(
     page_title="Find Songs Similar to Yours🎤", page_icon="🎤", layout="wide"
 )
-
-# Spotify API
-SPOTIPY_CLIENT_ID = st.secrets.spot_creds.spot_client_id
-SPOTIPY_CLIENT_SECRET = st.secrets.spot_creds.spot_client_secret
-
-sp = spotipy.Spotify(
-    auth_manager=SpotifyClientCredentials(
-        client_id=SPOTIPY_CLIENT_ID, client_secret=SPOTIPY_CLIENT_SECRET
-    )
+st.title("Analyze Song and Get Recommendations🎤")
+st.write("Choose a song to find tracks with similar audio characteristics.")
+st.caption(
+    "Spotify supplies search results and artwork. Audio features and similarity "
+    "recommendations come from the bundled historical dataset, not Spotify's "
+    "restricted recommendation service. Newer songs may not be covered."
 )
 
-"""
-# Analyze Song and Get Recommendations🎤
 
-Input a song title and the app will return recommendations as well as the features of the song.
-
-Data is obtained using the Python library [Spotipy](https://spotipy.readthedocs.io/en/2.18.0/) that uses [Spotify Web API.](https://developer.spotify.com/documentation/web-api/)
-
-"""
-song = st.text_input("Enter a song title", value="Somebody Else")
-search = sp.search(q="track:" + song, type="track")
+@st.cache_resource
+def get_catalog():
+    return load_catalog()
 
 
-class GetSongInfo:
-    def __init__(self, search):
-        self.search = search
-
-    def song_id(self):
-        song_id = search["tracks"]["items"][0]["id"]  # -gets song id
-        return song_id
-
-    def song_album(self):
-        song_album = search["tracks"]["items"][0]["album"][
-            "name"
-        ]  # -gets song album name
-        return song_album
-
-    def song_image(self):
-        song_image = search["tracks"]["items"][0]["album"]["images"][0][
-            "url"
-        ]  # -gets song image URL
-        return song_image
-
-    def song_artist_name(self):
-        song_artist_name = search["tracks"]["items"][0]["artists"][0][
-            "name"
-        ]  # -gets artist for song
-        return song_artist_name
-
-    def song_name(self):
-        song_name = search["tracks"]["items"][0]["name"]  # -gets song name
-        return song_name
-
-    def song_preview(self):
-        song_preview = search["tracks"]["items"][0]["preview_url"]
-        return song_preview
-
-
-songs = GetSongInfo(song)
-
-###
-
-
-def url(song):
-    url_to_song = "https://open.spotify.com/track/" + songs.song_id()
-    st.write(
-        f"Link to stream '{songs.song_name()}' by {songs.song_artist_name()} on Spotify: {url_to_song}"
+@st.cache_data(ttl=600, show_spinner=False)
+def search_spotify(query):
+    client = spotipy.Spotify(
+        auth_manager=SpotifyClientCredentials(
+            client_id=os.environ["CLIENT_ID"],
+            client_secret=os.environ["CLIENT_SECRET"],
+        ),
+        requests_timeout=15,
+        retries=0,
     )
+    return client.search(q=query, type="track", limit=10)["tracks"]["items"]
 
 
-# Set up two-column layout for Streamlit app
-image, stats = st.columns(2)
+catalog = get_catalog()
+has_credentials = bool(os.environ.get("CLIENT_ID") and os.environ.get("CLIENT_SECRET"))
+sources = ["Spotify", "Bundled song catalog"] if has_credentials else ["Bundled song catalog"]
+source = st.radio("Search in", sources, horizontal=True)
+query = st.text_input("Enter a song title or artist", value="Somebody Else").strip()
+if not query:
+    st.info("Enter a song title or artist to search.")
+    st.stop()
 
-with image:
+spotify_track = None
+match_method = "id"
+if source == "Spotify":
     try:
-        url(song)
-        r = requests.get(songs.song_image())
-        open("img/" + songs.song_id() + ".jpg", "w+b").write(r.content)
-        image_album = Image.open("img/" + songs.song_id() + ".jpg")
-        st.image(
-            image_album,
-            caption=f"{songs.song_artist_name()} - {songs.song_album()}",
-            use_column_width="auto",
-        )
-
-        feat = sp.audio_features(tracks=[songs.song_id()])
-        features = feat[0]
-        p = pd.Series(features).to_frame()
-        data_feat = p.loc[
-            [
-                "acousticness",
-                "danceability",
-                "energy",
-                "liveness",
-                "speechiness",
-                "valence",
-            ]
-        ]
-        bpm = p.loc[["tempo"]]
-        values = bpm.values[0]
-        bpms = values.item()
-        ticks = np.linspace(0, 1, 11)
-
-        plot = data_feat.plot.barh(
-            xticks=ticks, legend=False, color="limegreen"
-        )  # Use Pandas plot
-        plot.set_xlabel("Value")
-        plot.set_ylabel("Parameters")
-        plot.set_title(f"Analysing '{songs.song_name()}' by {songs.song_artist_name()}")
-        plot.invert_yaxis()
-        st.pyplot(plot.figure)
-        st.subheader(f"BPM (Beats Per Minute): {bpms}")
-
+        with st.spinner("Searching Spotify…"):
+            tracks = search_spotify(query)
+    except spotipy.SpotifyException as error:
+        if error.http_status == 429:
+            message = "Spotify's request limit has been reached. Try again later."
+        elif error.http_status in (401, 403):
+            message = "Spotify has denied this search request."
+        else:
+            message = "Spotify search is temporarily unavailable."
+        st.warning(message + " You can search the bundled song catalog instead.")
+        st.stop()
+    except (requests.RequestException, spotipy.oauth2.SpotifyOauthError):
         st.warning(
-            "Note: Audio previews may have very high default volume and will reset after page refresh"
+            "Unable to connect to Spotify. You can search the bundled song catalog instead."
         )
-        st.audio(songs.song_preview(), format="audio/wav")
+        st.stop()
+    if not tracks:
+        st.info("Spotify found no matching songs. Try another title or artist, or the bundled song catalog.")
+        st.stop()
+    matches = [catalog.match_spotify_track(track) for track in tracks]
+    first_covered = next((i for i, match in enumerate(matches) if match is not None), 0)
 
-    except IndexError or NameError:
-        st.error(
-            "This error is possibly due to the API being unable to find the song. Maybe try to retype it using the song title followed by artist without any hyphens (e.g. In my Blood Shawn Mendes)"
-        )
+    def result_label(index):
+        track = tracks[index]
+        artists = ", ".join(artist["name"] for artist in track["artists"])
+        album = track.get("album", {}).get("name", "")
+        coverage = "audio features available" if matches[index] else "not in bundled catalog"
+        return f'{track["name"]} — {artists} · {album} · {coverage}'
 
-# Recommendations
-with stats:
-    st.subheader("You might also like")
-
-    reco = sp.recommendations(
-        seed_artists=None, seed_tracks=[songs.song_id()], seed_genres=[], limit=10
+    choice = st.selectbox(
+        "Choose a song", range(len(tracks)), index=first_covered,
+        format_func=result_label, key="spotify_choice_" + query,
     )
+    spotify_track = tracks[choice]
+    match = matches[choice]
+    seed_index, match_method = match if match is not None else (None, None)
+    title = spotify_track["name"]
+    artist = ", ".join(item["name"] for item in spotify_track["artists"])
+    track_id = spotify_track["id"]
+else:
+    candidates = catalog.search(query)
+    if candidates.empty:
+        st.info(
+            "No matching song in the bundled historical catalog. Try another title or artist."
+        )
+        st.stop()
+    seed_index = st.selectbox(
+        "Choose a song", candidates.index.tolist(),
+        format_func=lambda index: (
+            f'{catalog.tracks.loc[index, "name"]} — '
+            f'{catalog.tracks.loc[index, "artists_name"]}'
+        ),
+        key="catalog_choice_" + query,
+    )
+    seed = catalog.tracks.loc[seed_index]
+    title, artist, track_id = seed["name"], seed["artists_name"], seed["id"]
 
-    for i in reco["tracks"]:
-        st.write(f"\"{i['name']}\" - {i['artists'][0]['name']}")
-        image_reco = requests.get(i["album"]["images"][2]["url"])
-        open("img/" + i["id"] + ".jpg", "w+b").write(image_reco.content)
-        st.image(Image.open("img/" + i["id"] + ".jpg"))
+details, recommendations = st.columns(2)
+with details:
+    st.subheader(f"{title} — {artist}")
+    st.markdown(f"[Open this song on Spotify](https://open.spotify.com/track/{track_id})")
+    if spotify_track:
+        images = spotify_track.get("album", {}).get("images") or []
+        if images:
+            st.image(images[0]["url"], use_column_width=True)
+        preview = spotify_track.get("preview_url")
+        if preview:
+            st.audio(preview, format="audio/mpeg")
+    if seed_index is not None:
+        seed = catalog.tracks.loc[seed_index]
+        if match_method == "edition":
+            st.caption(
+                "Stored features are from another release with the same title and artist "
+                "and a matching duration; they were not fetched live from Spotify."
+            )
+        chart_data = seed[list(FEATURES[:-1])].astype(float).rename_axis("Feature").reset_index(name="Value")
+        fig = px.bar(chart_data, x="Value", y="Feature", orientation="h", range_x=[0, 1])
+        fig.update_yaxes(autorange="reversed")
+        st.plotly_chart(fig, use_container_width=True)
+        st.metric("BPM (stored audio features)", f'{seed["tempo"]:.1f}')
+
+with recommendations:
+    st.subheader("You might also like")
+    if seed_index is None:
+        st.info(
+            "This song is not covered by the bundled audio-feature dataset. Spotify "
+            "does not provide these features to this app, so we cannot calculate "
+            "similarity for it. Choose a result marked 'audio features available', "
+            "search the bundled song catalog, or use Recommend from Genre Features."
+        )
+    else:
+        st.caption(
+            f"Nearest neighbours among {len(catalog.tracks):,} catalog tracks, using "
+            "eight standardized audio features. These are audio-similarity matches, "
+            "not personalized recommendations."
+        )
+        for _, track in catalog.recommend(seed_index).iterrows():
+            st.write(f'**{track["name"]}** — {track["artists_name"]}')
+            st.markdown(f'[Listen on Spotify](https://open.spotify.com/track/{track["id"]})')
