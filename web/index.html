@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="dark">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FindYourSong</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="artwork.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+<div id="viewport" role="region" aria-label="Music discovery" tabindex="0">
+  <header>
+    <div class="wrap mast">
+      <button id="brand" aria-label="FindYourSong home">
+        <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+          <g transform="rotate(32 22 22)" fill="currentColor">
+            <ellipse cx="22" cy="22" rx="15" ry="21"/>
+            <ellipse cx="22" cy="22" rx="10" ry="21" fill="none" stroke="var(--paper)" stroke-width="2"/>
+            <ellipse cx="22" cy="22" rx="5" ry="21" fill="none" stroke="var(--paper)" stroke-width="2"/>
+            <circle cx="22" cy="22" r="6" fill="var(--paper)"/><circle cx="22" cy="22" r="2.1"/>
+          </g>
+        </svg>FindYourSong
+      </button>
+      <nav aria-label="Find music">
+        <button id="by-song" aria-pressed="true"><i data-icon="note"></i>By song</button>
+        <button id="by-genre" aria-pressed="false"><i data-icon="mix"></i>By genre</button>
+      </nav>
+      <div class="help">
+        <button id="about"><i data-icon="help"></i>How it works</button>
+        <a href="https://github.com/HuayuanSong/findsong" target="_blank" rel="noopener" aria-label="GitHub repository" title="GitHub repository"><i data-icon="github"></i></a>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="song-view" aria-label="Find similar songs">
+      <div class="controls">
+        <form id="lookup" autocomplete="off">
+          <div class="query">
+            <i data-icon="search"></i>
+            <input id="query" type="search" aria-label="Song title or artist" placeholder="Search by song or artist" maxlength="150" aria-controls="suggestions">
+            <select id="source" aria-label="Search in" hidden><option value="catalog">Catalog</option><option value="spotify">Spotify</option></select>
+          </div>
+          <button type="submit" class="primary">Search</button>
+        </form>
+        <button id="shuffle" title="Surprise me" aria-label="Surprise me" class="outline"><i data-icon="shuffle"></i><span>Surprise me</span></button>
+        <div id="suggestions" hidden>
+          <div class="suggestion-head"><i data-icon="spotify"></i><span id="feedback" role="status"></span><button aria-label="Close search results" id="dismiss"><i data-icon="x"></i></button></div>
+          <div id="choices"></div>
+        </div>
+      </div>
+      <div class="layout" id="matches" hidden>
+        <section id="selected" aria-label="Selected song"></section>
+        <section aria-label="Recommendations">
+          <div class="list-head">
+            <h2>Similar songs</h2>
+            <label class="sort"><i data-icon="sort"></i>
+              <select id="sort" aria-label="Order similar songs">
+                <option value="rank">Closest first</option>
+                <option value="year">Newest first</option>
+                <option value="tempo">Fastest first</option>
+                <option value="duration">Shortest first</option>
+              </select><i data-icon="down"></i>
+            </label>
+          </div>
+          <div id="similar"></div>
+        </section>
+      </div>
+    </section>
+    <section id="genre-view" class="layout" aria-label="Explore by genre" hidden>
+      <div>
+        <div class="list-head"><h1>Shape your sound</h1><button id="reset"><i data-icon="reset"></i>Reset</button></div>
+        <form id="preferences">
+          <div class="filters">
+            <label>Genre<select id="genre"></select></label>
+            <label>From<select id="start"></select></label>
+            <label>To<select id="end"></select></label>
+          </div>
+          <div id="sliders"></div>
+          <button class="primary" type="submit">Find songs<i data-icon="right"></i></button>
+        </form>
+      </div>
+      <section>
+        <div class="list-head">
+          <h2 id="genre-heading" tabindex="-1">Genre matches</h2>
+          <span id="range"></span>
+        </div>
+        <div id="genre-list"></div>
+        <div class="pager" hidden>
+          <button id="back" class="outline"><i data-icon="left"></i>Previous</button>
+          <button id="more" class="outline">Next songs<i data-icon="right"></i></button>
+        </div>
+      </section>
+    </section>
+    <p id="status" role="status">Loading the catalog…</p>
+  </main>
+  <footer class="wrap"><span id="coverage"></span><button id="learn">About the catalog<i data-icon="right"></i></button></footer>
+</div>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <button id="close" aria-label="Close"><i data-icon="x"></i></button>
+    <h2 id="guide-title">How it works</h2>
+    <p><b>By song</b> compares eight audio features across the catalog. We standardize each feature so a song’s tempo doesn’t drown out quieter differences. The closest ten tracks appear first. Choose a row to compare both songs, or start a new search from that track.</p>
+    <p><b>By genre</b> starts with up to 500 of the most popular tracks in the genre and years you select. We compare your six settings on their original scales, so tempo has the strongest effect.</p>
+    <p id="source-note"></p>
+    <p>The historical catalog comes from the <a href="https://www.kaggle.com/datasets/saurabhshahane/spotgen-music-dataset" target="_blank" rel="noopener">Spotify and Genius Track Dataset</a>. FindYourSong doesn’t use your listening history. Album artwork comes from Spotify using each track’s ID. A music note means the cover is unavailable.</p>
+    <h3>Reading the sound profile</h3>
+    <dl id="definitions"></dl>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,12 @@
+[ui]
+hideSidebarNav = true
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "dark"
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#181818"
+primaryColor = "#1ed760"
+textColor = "#ffffff"

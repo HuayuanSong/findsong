@@ -1,5 +1,6 @@
 """Song matching and audio-feature neighbours in the bundled historical catalog."""
 
+from ast import literal_eval
 from pathlib import Path
 import re
 import unicodedata
@@ -13,6 +14,9 @@ FEATURES = (
     "liveness", "speechiness", "valence", "tempo",
 )
 DATA_PATH = Path(__file__).parent / "data" / "clean_data.csv"
+GENRES = ("Dance Pop", "Electronic", "Electropop", "Hip Hop", "Jazz",
+          "K-pop", "Latin", "Pop", "Pop Rap", "R&B", "Rock")
+PREFERENCES = ("acousticness", "danceability", "energy", "instrumentalness", "valence", "tempo")
 
 
 def normalized(text):
@@ -83,11 +87,27 @@ class SongCatalog:
         nearest = candidates[np.argsort(distances[candidates], kind="stable")[:limit]]
         return self.tracks.iloc[nearest].copy()
 
+    def by_genre(self, genre, start, end, values):
+        """Use the genre page's original raw six-feature distance and popularity cap."""
+        from sklearn.neighbors import NearestNeighbors
+
+        years = self.tracks["release_year"].between(start, end)
+        tag = genre.lower()
+        candidates = self.tracks[years & self.tracks["genres"].map(lambda tags: tag in tags)]
+        candidates = candidates.sort_values("popularity", ascending=False).head(500)
+        if candidates.empty:
+            return candidates
+        # Set the count at query time so scikit-learn keeps the original tie order.
+        neighbors = NearestNeighbors()
+        neighbors.fit(candidates[list(PREFERENCES)].to_numpy())
+        indices = neighbors.kneighbors([values], n_neighbors=len(candidates), return_distance=False)[0]
+        return candidates.iloc[indices]
+
 
 def load_catalog(path=DATA_PATH):
     # The file contains lyrics; only load the metadata and features we need.
     columns = [
         "id", "name", "artists_id", "artists_name", "duration_ms",
-        "popularity", "release_year", *FEATURES,
+        "popularity", "release_year", "genres", *FEATURES,
     ]
-    return SongCatalog(pd.read_csv(path, usecols=columns))
+    return SongCatalog(pd.read_csv(path, usecols=columns, converters={"genres": literal_eval}))
