@@ -5,6 +5,12 @@ a song, or explore tracks by genre, release year and adjustable audio preference
 
 **[Try the app on Hugging Face Spaces](https://huggingface.co/spaces/huathedev/spotify-song-recommender-working)**
 
+**14-second demo** · See why FindYourSong ranks “Electric Touch” by A R I Z O N A
+as the closest match to “Somebody Else” by The 1975. Both tracks clock in at
+101 BPM, the tempo of the original instrumental created for this demo.
+
+https://github.com/user-attachments/assets/97a6abb2-3f03-4eea-a4a9-93602f387b38
+
 ## How it works
 
 | Page | Input | Recommendation method |
